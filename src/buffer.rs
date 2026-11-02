@@ -4,6 +4,8 @@ use crate::{
     ATOMIC_SIZE, AtomicU64, Ordering, fence,
     per_byte_atomic::{PerByteLoad, PerByteStore},
     sink::Sink,
+    Counter,
+    counter::Countable,
     spin_loop,
 };
 
@@ -11,18 +13,18 @@ use bytemuck::NoUninit;
 use crossbeam_utils::CachePadded;
 
 #[cfg(not(feature = "loom"))]
-pub(crate) struct Buffer<T, const N: usize> {
+pub(crate) struct Buffer<T, C = Counter, const N: usize> {
     data: core::cell::UnsafeCell<
         crate::buffer::slots::AtomicBaseAligned<[crate::buffer::slots::Slot<T>; N]>,
     >,
-    tail: CachePadded<AtomicU64>,
+    tail: CachePadded<C>,
 }
 #[cfg(feature = "loom")]
-pub(crate) struct Buffer<T, const N: usize> {
+pub(crate) struct Buffer<T, C = Counter, const N: usize> {
     data: crate::util::LoomStorage<T, N>,
-    tail: CachePadded<AtomicU64>,
+    tail: CachePadded<C>,
 }
-impl<T: NoUninit, const N: usize> Buffer<T, N> {
+impl<T: NoUninit, C: Countable, const N: usize> Buffer<T, C, N> {
     #[inline(always)]
     #[cfg(not(feature = "loom"))]
     pub(crate) const fn new() -> Self {
@@ -43,7 +45,7 @@ impl<T: NoUninit, const N: usize> Buffer<T, N> {
             data: core::cell::UnsafeCell::new(crate::buffer::slots::AtomicBaseAligned::new(
                 crate::util::init_array::<T, N>(),
             )),
-            tail: CachePadded::new(AtomicU64::new(0)),
+            tail: CachePadded::new(C::new()),
         }
     }
 
@@ -65,18 +67,18 @@ impl<T: NoUninit, const N: usize> Buffer<T, N> {
         );
         Self {
             data: crate::util::LoomStorage::new(),
-            tail: CachePadded::new(AtomicU64::new(0)),
+            tail: CachePadded::new(C::new()),
         }
     }
 
     #[inline(always)]
     pub(crate) fn is_empty(&self) -> bool {
-        self.tail.load(Ordering::Acquire) == 0
+        self.tail.is_empty()
     }
 
     #[inline(always)]
     /// This function must be called only one thread.
-    pub(crate) unsafe fn write(&self, value: T, tail: u64) -> u64 {
+    pub(crate) unsafe fn write(&self, value: T, tail: C::Value) -> C::Value {
         // This fence is not aim to form happens-before relationship with any loads, but to order the previous stores and the following store.
         // The ordering base on the C++ standard because the Rust standard library's atomic operations are based on the C++20 atomics.
         // See details: https://en.cppreference.com/cpp/atomic/memory_order#Constants
@@ -89,12 +91,12 @@ impl<T: NoUninit, const N: usize> Buffer<T, N> {
         // - The size of the buffer is a multiple of ATOMIC_SIZE.
         // - This function called only one thread, so no concurrent write is possible.
         unsafe {
-            PerByteStore::new(&self.data, tail as usize & (N - 1), value).store();
+            PerByteStore::new(&self.data, C::into_usize(tail) & (N - 1), value).store();
         }
         // Release ordering is sufficient because the reader must read tail before reading the value, and the writer writes the value before updating tail.
-        self.tail.store(tail + 1, Ordering::Release);
+        self.tail.store(tail + C::from_usize(1), Ordering::Release);
 
-        tail + 1
+        tail + C::from_usize(1)
     }
 
     #[inline(always)]

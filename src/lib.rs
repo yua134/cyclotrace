@@ -6,13 +6,13 @@ extern crate alloc;
 
 cfg_if::cfg_if!(
     if #[cfg(feature = "loom")] {
-        pub(crate) use loom::sync::{Arc, atomic::{AtomicBool, AtomicU64, Ordering, fence}};
+        pub(crate) use loom::sync::{Arc, atomic::{AtomicBool, AtomicU64, AtomicU32, Ordering, fence}};
         pub(crate) use loom::hint::spin_loop;
 
         pub(crate) type AtomicBase = loom::sync::atomic::AtomicUsize;
         pub(crate) type Base = usize;
     } else if #[cfg(feature = "portable-atomic")] {
-        pub(crate) use portable_atomic::{AtomicBool, AtomicU64, Ordering, fence};
+        pub(crate) use portable_atomic::{AtomicBool, AtomicU64, AtomicU32, Ordering, fence};
         pub(crate) use portable_atomic::hint::spin_loop;
 
         const U128_LOCK_FREE: bool = portable_atomic::AtomicU128::is_always_lock_free();
@@ -58,14 +58,16 @@ cfg_if::cfg_if!(
         #[cfg(feature = "alloc")]
         pub(crate) use alloc::sync::Arc;
     } else {
-        pub(crate) use core::sync::atomic::{AtomicBool, AtomicU64, Ordering, fence};
+        pub(crate) use core::sync::atomic::{AtomicBool, Ordering, fence};
         pub(crate) use core::hint::spin_loop;
 
         cfg_if::cfg_if!(
             if #[cfg(target_has_atomic = "64")] {
+                pub(crate) use core::sync::atomic::{AtomicU64, AtomicU32};
                 pub(crate) type AtomicBase = core::sync::atomic::AtomicU64;
                 pub(crate) type Base = u64;
             } else if #[cfg(target_has_atomic = "32")] {
+                pub(crate) use core::sync::atomic::AtomicU32;
                 pub(crate) type AtomicBase = core::sync::atomic::AtomicU32;
                 pub(crate) type Base = u32;
             } else if #[cfg(target_has_atomic = "16")] {
@@ -93,6 +95,7 @@ pub(crate) const ATOMIC_ALIGN: usize = core::mem::align_of::<AtomicBase>();
 mod ringbuf;
 
 mod buffer;
+mod counter;
 mod per_byte_atomic;
 mod sink;
 mod statically;
@@ -104,4 +107,13 @@ pub use ringbuf::{BufReader, BufWriter, create_buffer};
 pub use {
     sink::Sink,
     statically::{StaticBuffer, Writer},
+    counter::U32Counter,
 };
+
+cfg_if::cfg_if!(
+    if #[cfg(any(feature = "portable-atomic", target_has_atomic = "64"))] {
+        pub(crate) type Counter = counter::U64Counter;
+    } else {
+        pub(crate) type Counter = counter::U32Counter;
+    }
+);
