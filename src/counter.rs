@@ -1,87 +1,94 @@
-use core::ops::Add;
-
 use crate::Ordering;
 
 pub trait Countable {
-    type Value: Add<Output = Self::Value> + Copy;
-
+    type Val;
     fn new() -> Self;
-    fn load(&self, ordering: Ordering) -> Self::Value;
-    fn store(&self, val: Self::Value, ordering: Ordering);
-    fn init(&self);
     fn is_empty(&self) -> bool;
-    fn into_usize(val: Self::Value) -> usize;
-    fn from_usize(val: usize) -> Self::Value;
+    fn val_zero() -> Self::Val;
 }
 
 #[cfg(any(feature = "portable-atomic", target_has_atomic = "64"))]
+#[repr(transparent)]
 pub struct U64Counter {
-    counter: crate::AtomicU64,
+    pub(crate) counter: crate::AtomicU64,
+}
+impl U64Counter {
+    #[cfg(not(feature = "loom"))]
+    #[inline(always)]
+    pub(crate) const fn new() -> Self {
+        Self {
+            counter: crate::AtomicU64::new(0),
+        }
+    }
 }
 
 impl Countable for U64Counter {
-    type Value = u64;
+    type Val = u64;
 
+    #[cfg(not(feature = "loom"))]
+    #[inline(always)]
     fn new() -> Self {
-        Self { counter: crate::AtomicU64::new(0) }
+        Self::new()
     }
 
-    fn load(&self, ordering: Ordering) -> Self::Value {
-        self.counter.load(ordering)
+    #[cfg(feature = "loom")]
+    fn new() -> Self {
+        Self {
+            counter: crate::AtomicU64::new(0),
+        }
     }
 
-    fn store(&self, val: Self::Value, ordering: Ordering) {
-        self.counter.store(val, ordering);
-    }
-
-    fn init(&self) {}
-
+    #[inline(always)]
     fn is_empty(&self) -> bool {
         self.counter.load(Ordering::Acquire) == 0
     }
 
-    fn into_usize(val: Self::Value) -> usize {
-        val as usize
-    }
-
-    fn from_usize(val: usize) -> Self::Value {
-        val as Self::Value
+    #[inline(always)]
+    fn val_zero() -> Self::Val {
+        0
     }
 }
 
 pub struct U32Counter {
-    counter: crate::AtomicU32,
+    pub(crate) counter: crate::AtomicU32,
     is_empty: crate::AtomicBool,
 }
 
+impl U32Counter {
+    #[cfg(not(feature = "loom"))]
+    #[inline(always)]
+    pub(crate) const fn new() -> Self {
+        Self {
+            counter: crate::AtomicU32::new(0),
+            is_empty: crate::AtomicBool::new(true),
+        }
+    }
+}
+
 impl Countable for U32Counter {
-    type Value = u32;
+    type Val = u32;
 
+    #[cfg(not(feature = "loom"))]
+    #[inline(always)]
     fn new() -> Self {
-        Self { counter: crate::AtomicU32::new(0), is_empty: crate::AtomicBool::new(true) }
+        Self::new()
     }
 
-    fn load(&self, ordering: Ordering) -> Self::Value {
-        self.counter.load(ordering)
+    #[cfg(feature = "loom")]
+    fn new() -> Self {
+        Self {
+            counter: crate::AtomicU32::new(0),
+            is_empty: crate::AtomicBool::new(true),
+        }
     }
 
-    fn store(&self, val: Self::Value, ordering: Ordering) {
-        self.counter.store(val, ordering);
-    }
-
-    fn init(&self) {
-        self.is_empty.store(true, Ordering::Relaxed);
-    }
-
+    #[inline(always)]
     fn is_empty(&self) -> bool {
         self.is_empty.load(Ordering::Relaxed)
     }
 
-    fn into_usize(val: Self::Value) -> usize {
-        val as usize
-    }
-
-    fn from_usize(val: usize) -> Self::Value {
-        val as Self::Value
+    #[inline(always)]
+    fn val_zero() -> Self::Val {
+        0
     }
 }

@@ -102,18 +102,10 @@ mod statically;
 mod util;
 
 #[cfg(feature = "alloc")]
-pub use ringbuf::{BufReader, BufWriter, create_buffer};
+pub use ringbuf::{BufReader, BufWriter, create_buffer, create_buffer_with_counter};
 
 pub use {
     sink::Sink,
     statically::{StaticBuffer, Writer},
-    counter::U32Counter,
+    counter::{U64Counter, U32Counter},
 };
-
-cfg_if::cfg_if!(
-    if #[cfg(any(feature = "portable-atomic", target_has_atomic = "64"))] {
-        pub(crate) type Counter = counter::U64Counter;
-    } else {
-        pub(crate) type Counter = counter::U32Counter;
-    }
-);
