@@ -1,5 +1,27 @@
 # Changelog for `cyclotrace`
 
+## v0.3.3 release
+
+**date: 2026-12-6**
+
+[diff](https://github.com/yua134/cyclotrace/compare/v0.3.2...v0.3.3)
+
+### Fixes
+
+- Fixed a type layout issue in the implementation that harmed the soundness of the library, which was the reason for yanking v0.3.1 and v0.3.2 releases.
+
+### Notes
+
+- This release has no breaking changes.
+
+## v0.3.1, v0.3.2 yanked
+
+**date: 2026-12-6**
+
+### Reason
+
+The v0.3.1 and v0.3.2 releases were yanked due to a type layout issue in the implementation that harmed the soundness of the library.
+
 ## v0.3.2 release
 
 **date: 2026-11-3**
