@@ -474,6 +474,7 @@ pub(crate) mod slots {
     unsafe impl<T: Send> Send for Slot<T> {}
     unsafe impl<T: Send + Copy> Sync for Slot<T> {}
 
+    #[repr(C)]
     pub(crate) union AtomicBaseAligned<T> {
         _align: ManuallyDrop<MaybeUninit<crate::AtomicBase>>,
         data: ManuallyDrop<T>,
